@@ -134,11 +134,13 @@ COMPREHENSIVE ANSWER:"""
     return qa_chain
 
 # UI
-st.title("📚 ONGC ChatBot")
+st.title("ONGC ChatBot")
 st.markdown("**AI-powered PDF document analysis** | Ask questions in English or Hindi")
 
 # Sidebar
 with st.sidebar:
+    # ONGC Logo
+    st.image("ONGC_Logo.svg", width=120)
     st.header("Configuration")
     
     # Language selection
@@ -311,7 +313,7 @@ else:
         st.info("👈 **उपयोग करने का तरीका:** PDF फ़ाइल अपलोड करें और 'Process PDF' पर क्लिक करें")
         
         st.markdown("""
-        ### � सरशल चरण:
+        ### सरशल चरण:
         1. **अपलोड करें** अपना PDF दस्तावेज़
         2. **चुनें** अपनी पसंदीदा भाषा (अंग्रेजी/हिंदी)
         3. **क्लिक करें** 'Process PDF' दस्तावेज़ का विश्लेषण करने के लिए
@@ -326,7 +328,7 @@ else:
         st.info("👈 **How to use:** Upload a PDF file and click 'Process PDF' to start chatting")
         
         st.markdown("""
-        ### � FSimple Steps:
+        ### Simple Steps:
         1. **Upload** your PDF document
         2. **Select** your preferred language (English/Hindi)  
         3. **Click** 'Process PDF' to analyze the document
