@@ -61,10 +61,29 @@ def create_vectorstore(text, api_key):
     vectorstore = FAISS.from_texts(chunks, embeddings, metadatas=metadatas)
     return vectorstore
 
-def create_qa_chain(vectorstore, api_key):
+def create_qa_chain(vectorstore, api_key, language="English"):
     """Create production-grade QA chain with comprehensive retrieval"""
-    # Enhanced prompt for production-grade responses
-    prompt_template = """You are an expert document analysis assistant. Your task is to provide accurate, comprehensive answers based on the PDF document.
+    # Language-specific prompts
+    if language == "Hindi":
+        prompt_template = """आप एक विशेषज्ञ दस्तावेज़ विश्लेषण सहायक हैं। आपका कार्य PDF दस्तावेज़ के आधार पर सटीक, व्यापक उत्तर प्रदान करना है।
+
+निर्देश:
+1. सभी प्रदान किए गए संदर्भ का सावधानीपूर्वक विश्लेषण करें
+2. आवश्यकता पड़ने पर कई अनुभागों से प्रासंगिक जानकारी निकालें और संश्लेषित करें
+3. पूर्ण, अच्छी तरह से संरचित उत्तर प्रदान करें
+4. सूचियों के लिए बुलेट पॉइंट्स, स्पष्टीकरण के लिए स्पष्ट पैराग्राफ का उपयोग करें
+5. विशिष्ट विवरण, संख्याएं, तारीखें और उद्धरण शामिल करें जब उपलब्ध हों
+6. यदि जानकारी आंशिक है, तो बताएं कि आपको क्या मिला और क्या गुम है
+7. केवल "मुझे PDF में यह जानकारी नहीं मिल सकी" तभी कहें जब वास्तव में अनुपस्थित हो
+
+PDF से संदर्भ:
+{context}
+
+प्रश्न: {question}
+
+व्यापक उत्तर (हिंदी में):"""
+    else:
+        prompt_template = """You are an expert document analysis assistant. Your task is to provide accurate, comprehensive answers based on the PDF document.
 
 INSTRUCTIONS:
 1. Analyze ALL the provided context carefully
@@ -115,12 +134,34 @@ COMPREHENSIVE ANSWER:"""
     return qa_chain
 
 # UI
-st.title("📚 Production-Grade PDF RAG Chatbot")
-st.markdown("**Powered by Google Gemini 2.0 Flash** | Comprehensive document analysis with advanced retrieval")
+st.title("📚 ONGC ChatBot")
+st.markdown("**AI-powered PDF document analysis** | Ask questions in English or Hindi")
 
 # Sidebar
 with st.sidebar:
     st.header("Configuration")
+    
+    # Language selection
+    language = st.selectbox(
+        "🌐 Response Language",
+        ["English", "Hindi"],
+        help="Select the language for AI responses"
+    )
+    
+    # If language changed and we have a vectorstore, recreate the conversation
+    if ("language" in st.session_state and 
+        st.session_state.language != language and 
+        st.session_state.vectorstore is not None):
+        st.session_state.language = language
+        if api_key:
+            st.session_state.conversation = create_qa_chain(
+                st.session_state.vectorstore, 
+                api_key,
+                language
+            )
+            st.success(f"✓ Language switched to {language}")
+    else:
+        st.session_state.language = language
     
     # Try to get API key from multiple sources
     api_key = None
@@ -166,9 +207,11 @@ with st.sidebar:
                     
                     # Create QA chain
                     with st.spinner("⚙️ Initializing AI model..."):
+                        language = st.session_state.get("language", "English")
                         st.session_state.conversation = create_qa_chain(
                             st.session_state.vectorstore, 
-                            api_key
+                            api_key,
+                            language
                         )
                     
                     st.session_state.pdf_info = {
@@ -196,7 +239,18 @@ if st.session_state.conversation:
             st.metric("💬 Questions Asked", len([m for m in st.session_state.chat_history if m["role"] == "user"]))
     
     st.divider()
-    st.subheader("💬 Ask Questions")
+    
+    # Language-specific UI text
+    if st.session_state.get("language", "English") == "Hindi":
+        st.subheader("💬 प्रश्न पूछें")
+        chat_placeholder = "अपनी PDF के बारे में कुछ भी पूछें..."
+        analyzing_text = "🔍 दस्तावेज़ का विश्लेषण कर रहे हैं..."
+        source_text = "📚 स्रोत अंश देखें"
+    else:
+        st.subheader("💬 Ask Questions")
+        chat_placeholder = "Ask anything about your PDF..."
+        analyzing_text = "🔍 Analyzing document..."
+        source_text = "📚 View Source Excerpts"
     
     # Display chat history
     for message in st.session_state.chat_history:
@@ -204,7 +258,7 @@ if st.session_state.conversation:
             st.markdown(message["content"])
     
     # Chat input
-    if question := st.chat_input("Ask anything about your PDF..."):
+    if question := st.chat_input(chat_placeholder):
         # Display user message
         with st.chat_message("user"):
             st.markdown(question)
@@ -212,7 +266,7 @@ if st.session_state.conversation:
         
         # Get response
         with st.chat_message("assistant"):
-            with st.spinner("🔍 Analyzing document..."):
+            with st.spinner(analyzing_text):
                 try:
                     response = st.session_state.conversation({"query": question})
                     
@@ -227,7 +281,7 @@ if st.session_state.conversation:
                     
                     # Show source documents if available
                     if isinstance(response, dict) and "source_documents" in response and len(response["source_documents"]) > 0:
-                        with st.expander(f"📚 View {len(response['source_documents'])} Source Excerpts"):
+                        with st.expander(f"{source_text} ({len(response['source_documents'])})"):
                             for i, doc in enumerate(response["source_documents"], 1):
                                 st.markdown(f"**Source {i}:**")
                                 # Show more context
@@ -253,18 +307,33 @@ if st.session_state.conversation:
         st.session_state.chat_history.append({"role": "assistant", "content": answer})
 else:
     # Welcome screen
-    st.info("👈 **Get Started:** Upload a PDF and click 'Process PDF' to begin")
-    
-    st.markdown("""
-    ### 🚀 Features:
-    - **Comprehensive Search**: Searches entire PDF with advanced retrieval
-    - **Smart Chunking**: Optimized text splitting for better accuracy
-    - **Context-Aware**: Retrieves multiple relevant sections
-    - **Source Citations**: Shows exact excerpts used for answers
-    - **Production-Grade**: Built for reliability and performance
-    
-    ### 💡 Tips:
-    - Ask specific questions for best results
-    - Try questions about dates, numbers, or specific topics
-    - Review source excerpts to verify answers
-    """)
+    if st.session_state.get("language", "English") == "Hindi":
+        st.info("👈 **उपयोग करने का तरीका:** PDF फ़ाइल अपलोड करें और 'Process PDF' पर क्लिक करें")
+        
+        st.markdown("""
+        ### � सरशल चरण:
+        1. **अपलोड करें** अपना PDF दस्तावेज़
+        2. **चुनें** अपनी पसंदीदा भाषा (अंग्रेजी/हिंदी)
+        3. **क्लिक करें** 'Process PDF' दस्तावेज़ का विश्लेषण करने के लिए
+        4. **पूछें** सामग्री के बारे में कोई भी प्रश्न
+        
+        ### 💡 उदाहरण प्रश्न:
+        - "यह दस्तावेज़ किस बारे में है?"
+        - "मुख्य बिंदुओं का सारांश दें"
+        - "[विशिष्ट विषय] के बारे में जानकारी खोजें"
+        """)
+    else:
+        st.info("👈 **How to use:** Upload a PDF file and click 'Process PDF' to start chatting")
+        
+        st.markdown("""
+        ### � FSimple Steps:
+        1. **Upload** your PDF document
+        2. **Select** your preferred language (English/Hindi)  
+        3. **Click** 'Process PDF' to analyze the document
+        4. **Ask** any questions about the content
+        
+        ### 💡 Example Questions:
+        - "What is this document about?"
+        - "Summarize the main points"
+        - "Find information about [specific topic]"
+        """)
